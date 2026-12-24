@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>File Compare Studio</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --add-bg: rgba(34, 197, 94, 0.18);
+      --del-bg: rgba(239, 68, 68, 0.18);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 1.5rem;
+    }
+    .app { max-width: 1040px; margin: 0 auto; }
+    .hero {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .hero h1 { margin: 0; font-size: 1.6rem; }
+    .hero p { margin: 0.25rem 0 0; color: var(--muted); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+    }
+    .dropzone {
+      background: var(--panel);
+      border: 2px dashed var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      text-align: center;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+    .dropzone.dragover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+    .dropzone svg { width: 40px; height: 40px; color: var(--accent); margin-bottom: 0.5rem; }
+    .meta { font-size: 0.85rem; color: var(--muted); margin-top: 0.5rem; }
+    .preview-img {
+      max-width: 100%;
+      max-height: 180px;
+      border-radius: 8px;
+      margin-top: 0.75rem;
+      display: none;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      margin: 1rem 0;
+    }
+    button, label.btn {
+      background: var(--accent);
+      color: #061220;
+      border: 0;
+      border-radius: 8px;
+      padding: 0.6rem 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-block;
+    }
+    button.secondary {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .stats { color: var(--muted); font-size: 0.9rem; margin-left: auto; }
+    .diff-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88rem;
+    }
+    .line { padding: 0.35rem 0.75rem; white-space: pre-wrap; border-bottom: 1px solid rgba(148,163,184,0.1); }
+    .add { background: var(--add-bg); color: #86efac; }
+    .del { background: var(--del-bg); color: #fca5a5; }
+    .slider-wrap { display: none; margin-top: 1rem; }
+    .slider-compare {
+      position: relative;
+      max-width: 640px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .slider-compare img { display: block; width: 100%; }
+    .overlay-wrap {
+      position: absolute;
+      inset: 0;
+      width: 50%;
+      overflow: hidden;
+    }
+    .overlay-wrap img { max-width: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="hero">
+      <div>
+        <h1>File Compare Studio</h1>
+        <p>Compare two text/code files or images directly in your browser.</p>
+      </div>
+      <button class="secondary" id="demoBtn">Load Sample Files</button>
+    </div>
+
+    <div class="grid">
+      <div class="dropzone" id="dropA">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+        </svg>
+        <div><strong>File A (Original)</strong></div>
+        <label class="btn" style="margin-top:0.5rem">Choose File A <input type="file" id="fileA" hidden /></label>
+        <div class="meta" id="metaA">No file selected</div>
+        <img id="imgA" class="preview-img" alt="Preview A" />
+      </div>
+
+      <div class="dropzone" id="dropB">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+        </svg>
+        <div><strong>File B (Modified)</strong></div>
+        <label class="btn" style="margin-top:0.5rem">Choose File B <input type="file" id="fileB" hidden /></label>
+        <div class="meta" id="metaB">No file selected</div>
+        <img id="imgB" class="preview-img" alt="Preview B" />
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button id="compareBtn">Compare Files</button>
+      <button class="secondary" id="swapBtn">Swap A &amp; B</button>
+      <label style="color:var(--muted);font-size:0.9rem">
+        <input type="checkbox" id="ignoreSpace" /> Ignore leading/trailing spaces
+      </label>
+      <div class="stats" id="stats">Ready</div>
+    </div>
+
+    <div class="diff-box" id="diffBox">
+      <div class="line" style="color:var(--muted)">Comparison output will appear here.</div>
+    </div>
+
+    <div class="slider-wrap" id="sliderWrap">
+      <p class="meta">Drag slider to compare images:</p>
+      <input type="range" id="rangeSlider" min="0" max="100" value="50" style="width:100%;max-width:640px" />
+      <div class="slider-compare" id="sliderCompare">
+        <img id="baseImg" alt="Base image" />
+        <div class="overlay-wrap" id="overlayWrap">
+          <img id="topImg" alt="Overlay image" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      nameA: "a.txt", textA: "", urlA: "", sizeA: 0,
+      nameB: "b.txt", textB: "", urlB: "", sizeB: 0
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function formatSize(bytes) {
+      if (!bytes) return "0 B";
+      const k = 1024;
+      const units = ["B", "KB", "MB"];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return `${(bytes / Math.pow(k, i)).toFixed(1)} ${units[i]}`;
+    }
+
+    function handleFile(file, slot) {
+      if (!file) return;
+      const isImage = file.type.startsWith("image/");
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        if (slot === "A") {
+          state.nameA = file.name; state.sizeA = file.size;
+          state.urlA = isImage ? e.target.result : "";
+          state.textA = isImage ? "" : e.target.result;
+          $("metaA").textContent = `${file.name} (${formatSize(file.size)})`;
+          $("imgA").src = state.urlA;
+          $("imgA").style.display = isImage ? "block" : "none";
+        } else {
+          state.nameB = file.name; state.sizeB = file.size;
+          state.urlB = isImage ? e.target.result : "";
+          state.textB = isImage ? "" : e.target.result;
+          $("metaB").textContent = `${file.name} (${formatSize(file.size)})`;
+          $("imgB").src = state.urlB;
+          $("imgB").style.display = isImage ? "block" : "none";
+        }
+      };
+      if (isImage) reader.readAsDataURL(file);
+      else reader.readAsText(file);
+    }
+
+    function bindDrop(zoneId, inputId, slot) {
+      const zone = $(zoneId);
+      const input = $(inputId);
+      input.addEventListener("change", (e) => handleFile(e.target.files[0], slot));
+      ["dragenter", "dragover"].forEach((ev) => zone.addEventListener(ev, (e) => {
+        e.preventDefault(); zone.classList.add("dragover");
+      }));
+      ["dragleave", "drop"].forEach((ev) => zone.addEventListener(ev, (e) => {
+        e.preventDefault(); zone.classList.remove("dragover");
+      }));
+      zone.addEventListener("drop", (e) => handleFile(e.dataTransfer.files[0], slot));
+    }
+
+    bindDrop("dropA", "fileA", "A");
+    bindDrop("dropB", "fileB", "B");
+
+    function compareFiles() {
+      if (state.urlA && state.urlB) {
+        $("diffBox").style.display = "none";
+        $("sliderWrap").style.display = "block";
+        $("baseImg").src = state.urlB;
+        $("topImg").src = state.urlA;
+        $("topImg").style.width = $("sliderCompare").clientWidth + "px";
+        $("stats").textContent = `Size delta: ${formatSize(Math.abs(state.sizeB - state.sizeA))}`;
+        return;
+      }
+
+      $("sliderWrap").style.display = "none";
+      $("diffBox").style.display = "block";
+
+      const norm = (s) => $("ignoreSpace").checked ? s.trim().split("\n").map(l => l.trim()) : s.split("\n");
+      const aLines = norm(state.textA);
+      const bLines = norm(state.textB);
+      const maxLen = Math.max(aLines.length, bLines.length);
+
+      let adds = 0, dels = 0, same = 0;
+      const rows = [];
+      for (let i = 0; i < maxLen; i++) {
+        const a = aLines[i];
+        const b = bLines[i];
+        if (a === b) {
+          same++;
+          rows.push(`<div class="line">  ${escapeHtml(a ?? "")}</div>`);
+        } else {
+          if (a !== undefined) { dels++; rows.push(`<div class="line del">- ${escapeHtml(a)}</div>`); }
+          if (b !== undefined) { adds++; rows.push(`<div class="line add">+ ${escapeHtml(b)}</div>`); }
+        }
+      }
+      $("diffBox").innerHTML = rows.join("") || `<div class="line">Files are empty.</div>`;
+      $("stats").textContent = `+${adds} added · -${dels} removed · ${same} unchanged`;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (m) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    $("compareBtn").addEventListener("click", compareFiles);
+    $("rangeSlider").addEventListener("input", (e) => {
+      $("overlayWrap").style.width = e.target.value + "%";
+    });
+
+    $("swapBtn").addEventListener("click", () => {
+      [state.nameA, state.nameB] = [state.nameB, state.nameA];
+      [state.textA, state.textB] = [state.textB, state.textA];
+      [state.urlA, state.urlB] = [state.urlB, state.urlA];
+      [state.sizeA, state.sizeB] = [state.sizeB, state.sizeA];
+      $("metaA").textContent = `${state.nameA} (${formatSize(state.sizeA)})`;
+      $("metaB").textContent = `${state.nameB} (${formatSize(state.sizeB)})`;
+      $("imgA").src = state.urlA; $("imgA").style.display = state.urlA ? "block" : "none";
+      $("imgB").src = state.urlB; $("imgB").style.display = state.urlB ? "block" : "none";
+      compareFiles();
+    });
+
+    $("demoBtn").addEventListener("click", () => {
+      state.nameA = "config-v1.json";
+      state.textA = '{\n  "theme": "light",\n  "retries": 2,\n  "beta": false\n}';
+      state.urlA = ""; state.sizeA = state.textA.length;
+      state.nameB = "config-v2.json";
+      state.textB = '{\n  "theme": "dark",\n  "retries": 5,\n  "beta": true,\n  "cache": true\n}';
+      state.urlB = ""; state.sizeB = state.textB.length;
+      $("metaA").textContent = `${state.nameA} (${formatSize(state.sizeA)})`;
+      $("metaB").textContent = `${state.nameB} (${formatSize(state.sizeB)})`;
+      $("imgA").style.display = "none"; $("imgB").style.display = "none";
+      compareFiles();
+    });
+  </script>
+</body>
+</html>
